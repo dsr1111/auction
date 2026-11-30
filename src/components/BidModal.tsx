@@ -73,12 +73,12 @@ const BidModal = ({ isOpen, onClose, item, onBidSuccess, guildType = 'guild1' }:
     }
   }, [isOpen, item]);
 
-  // 길드2인 경우 유저의 현재 입찰 횟수 가져오기
+  // 유저의 현재 입찰 횟수 가져오기 (세계수·크랙 공통 3회 제한)
   useEffect(() => {
-    if (isOpen && guildType === 'guild2' && session?.user?.id) {
+    if (isOpen && session?.user?.id) {
       const fetchBidCount = async () => {
         try {
-          const response = await fetch(`/api/auction/bids?guildType=guild2&itemId=${item.id}`, { cache: 'no-store' });
+          const response = await fetch(`/api/auction/bids?guildType=${guildType}&itemId=${item.id}`, { cache: 'no-store' });
           const data = await response.json();
           setCurrentBidCount(response.ok ? data.count || 0 : null);
         } catch {
@@ -316,7 +316,7 @@ const BidModal = ({ isOpen, onClose, item, onBidSuccess, guildType = 'guild1' }:
         </div>
 
         {/* 크랙 경매 전용 입찰 횟수 표시 */}
-        {guildType === 'guild2' && currentBidCount !== null && (
+        {currentBidCount !== null && (
           <div className={`border rounded-lg p-3 ${currentBidCount >= 3 ? 'bg-red-50 border-red-200' : 'bg-blue-50 border-blue-200'}`}>
             <div className="flex items-center space-x-2">
               <span className={`text-sm font-medium ${currentBidCount >= 3 ? 'text-red-700' : 'text-blue-700'}`}>
@@ -442,7 +442,7 @@ const BidModal = ({ isOpen, onClose, item, onBidSuccess, guildType = 'guild1' }:
 
         <button
           onClick={handlePlaceBid}
-          disabled={isLoading || (guildType === 'guild2' && currentBidCount !== null && currentBidCount >= 3)}
+          disabled={isLoading || (currentBidCount !== null && currentBidCount >= 3)}
           className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-6 rounded-xl transition-all duration-200 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
         >
           {isLoading ? (

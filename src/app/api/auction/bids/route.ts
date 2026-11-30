@@ -121,17 +121,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `입찰 수량은 ${item.quantity || 1}개를 초과할 수 없습니다.` }, { status: 400 });
     }
 
-    if (guildType === 'guild2') {
-      const { count, error: countError } = await supabase
-        .from(historyTable)
-        .select('id', { count: 'exact', head: true })
-        .eq('item_id', itemId)
-        .eq('bidder_discord_id', user.id);
+    // 세계수·크랙 공통: 아이템당 1인 최대 3회 입찰
+    const { count: myBidCount, error: countError } = await supabase
+      .from(historyTable)
+      .select('id', { count: 'exact', head: true })
+      .eq('item_id', itemId)
+      .eq('bidder_discord_id', user.id);
 
-      if (countError) throw countError;
-      if ((count || 0) >= 3) {
-        return NextResponse.json({ error: '이 아이템에 대한 입찰 횟수 제한(3회)을 초과했습니다.' }, { status: 409 });
-      }
+    if (countError) throw countError;
+    if ((myBidCount || 0) >= 3) {
+      return NextResponse.json({ error: '이 아이템에 대한 입찰 횟수 제한(3회)을 초과했습니다.' }, { status: 409 });
     }
 
     const { error: insertError } = await supabase.from(historyTable).insert({

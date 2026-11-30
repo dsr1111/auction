@@ -261,7 +261,7 @@ const ItemCard = memo(({ item, getServerTimeOffset, onBidSuccess, onItemDeleted,
                   {isEnded ? '최고 입찰자' : '입찰 현황'}
                 </span>
                 <div className="flex items-center space-x-1.5">
-                  {guildType === 'guild2' && !isEnded && item.is_my_highest_bid && (
+                  {!isEnded && item.is_my_highest_bid && (
                     <span className="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-bold" title="현재 나의 입찰가가 가장 높습니다">
                       최고가
                     </span>
