@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import { privateJson, validMembershipWrite, readMembership } from '@/lib/membership-server';
+import { privateJson, validMembershipWrite } from '@/lib/membership-server';
 import { isDigicore } from '@/lib/digicores';
 import { LISTING_COLUMNS, requireTradeUser, tradeError } from '@/lib/trade-server';
 
@@ -66,9 +66,8 @@ export async function POST(request: Request) {
       return privateJson({ error: `진행 중인 거래글은 최대 ${MAX_ACTIVE_PER_USER}개까지 등록할 수 있습니다.` }, 409);
     }
 
-    // 표시 닉네임: 길드 가입 때 등록한 게임 닉네임 (없으면 디스코드 이름)
-    const { membership } = await readMembership(auth.user.id, db);
-    const nickname = (membership?.game_nickname || auth.user.displayName || auth.user.name || '').trim().slice(0, 100);
+    // 표시 닉네임: 디스코드 서버 닉네임
+    const nickname = (auth.user.displayName || auth.user.name || '').trim().slice(0, 100);
     if (!nickname) return privateJson({ error: '닉네임을 확인할 수 없습니다.' }, 409);
 
     const { data, error } = await db

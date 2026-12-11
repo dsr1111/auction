@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSession } from 'next-auth/react';
 import { useMembership } from '@/components/MembershipProvider';
 import { DIGICORES, digicoreSearchKey, digicoreShortName } from '@/lib/digicores';
 import DigicoreIcon from './DigicoreIcon';
@@ -19,9 +18,8 @@ const StarIcon = ({ on }: { on: boolean }) => (
 );
 
 export default function TradeBoard() {
-  const { data: session } = useSession();
   const membership = useMembership();
-  const myNickname = membership.data?.membership?.game_nickname || session?.user?.displayName || session?.user?.name || '';
+  const myNickname = membership.nickname;
 
   const [listings, setListings] = useState<TradeListing[]>([]);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());

@@ -10,7 +10,6 @@ const ALLOWED_KEYS = ['auction_guild1', 'auction_guild2'];
 const MAX_LENGTH = 50000; // 저장되는 JSON 문자열 길이 (DB 제약과 동일)
 const NOTICE_COLUMNS = 'key, content, version, updated_at, updated_by, updated_by_name';
 
-type Db = ReturnType<typeof createAdminClient>;
 type NoticeRow = {
   key: string;
   content: string;
@@ -24,20 +23,12 @@ function readKey(value: unknown) {
   return typeof value === 'string' && ALLOWED_KEYS.includes(value) ? value : null;
 }
 
-/** 길드 신청 때 등록한 게임 닉네임. 소속 정보가 없으면 null. */
-async function findGameNickname(db: Db, userId: string | null) {
-  if (!userId) return null;
-  const { data } = await db.from('auction_memberships').select('game_nickname').eq('user_id', userId).maybeSingle();
-  return (data?.game_nickname as string | undefined) || null;
-}
-
-/** 응답용으로 변환. 수정자 정보는 관리자에게만, 게임 닉네임 우선(없으면 저장 당시 디스코드 이름). */
-async function toResponse(db: Db, row: NoticeRow | null, isAdmin: boolean) {
+/** 응답용으로 변환. 수정자 이름(저장 당시 디스코드 서버 닉네임)은 관리자에게만. */
+function toResponse(row: NoticeRow | null, isAdmin: boolean) {
   if (!row) return null;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { updated_by, updated_by_name, ...rest } = row;
-  if (!isAdmin) return { ...rest, updated_by_name: null };
-  const nickname = await findGameNickname(db, updated_by);
-  return { ...rest, updated_by_name: nickname ?? updated_by_name };
+  return { ...rest, updated_by_name: isAdmin ? updated_by_name : null };
 }
 
 export async function GET(request: Request) {
@@ -48,7 +39,7 @@ export async function GET(request: Request) {
     const db = createAdminClient();
     const { data, error } = await db.from('site_notices').select(NOTICE_COLUMNS).eq('key', key).maybeSingle();
     if (error) throw error;
-    return privateJson({ notice: await toResponse(db, data, session?.user?.isAdmin === true) });
+    return privateJson({ notice: toResponse(data, session?.user?.isAdmin === true) });
   } catch (error) {
     console.error('Notice fetch failed:', error);
     return privateJson({ error: '안내 문구를 불러오지 못했습니다.' }, 503);
@@ -81,7 +72,6 @@ export async function PUT(request: Request) {
 
   try {
     const db = createAdminClient();
-    const nickname = await findGameNickname(db, session.user.id);
     // 버전이 일치할 때만 저장 (다른 관리자가 먼저 수정했으면 덮어쓰지 않음)
     const { data, error } = await db
       .from('site_notices')
@@ -90,7 +80,7 @@ export async function PUT(request: Request) {
         version: version + 1,
         updated_at: new Date().toISOString(),
         updated_by: session.user.id,
-        updated_by_name: nickname ?? session.user.name ?? null,
+        updated_by_name: session.user.displayName || session.user.name || null,
       })
       .eq('key', key)
       .eq('version', version)
@@ -98,7 +88,7 @@ export async function PUT(request: Request) {
       .maybeSingle();
     if (error) throw error;
     if (!data) return privateJson({ error: '다른 관리자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요.' }, 409);
-    return privateJson({ notice: await toResponse(db, data, true) });
+    return privateJson({ notice: toResponse(data, true) });
   } catch (error) {
     console.error('Notice update failed:', error);
     return privateJson({ error: '안내 문구를 저장하지 못했습니다.' }, 503);

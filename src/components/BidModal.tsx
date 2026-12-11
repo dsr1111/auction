@@ -1,6 +1,5 @@
 "use client";
 import { useMembership } from './MembershipProvider';
-import Link from 'next/link';
 
 import { useState, useEffect, useRef } from 'react';
 import Modal from './Modal';
@@ -44,8 +43,8 @@ const BidModal = ({ isOpen, onClose, item, onBidSuccess, guildType = 'guild1' }:
   const [bidAmount, setBidAmount] = useState<number>(0);
   const [bidQuantity, setBidQuantity] = useState<number>(1);
   const [bidQuantityInput, setBidQuantityInput] = useState<string>('1');
-  // 입찰자 닉네임: 승인된 길드 소속의 게임 닉네임 (서버에서도 이 값으로 고정 저장)
-  const bidderName = membership.data?.membership?.game_nickname ?? '';
+  // 입찰자 닉네임: 디스코드 서버 닉네임 (서버에서도 이 값으로 고정 저장)
+  const bidderName = membership.nickname;
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isEnded, setIsEnded] = useState(false);
@@ -241,7 +240,6 @@ const BidModal = ({ isOpen, onClose, item, onBidSuccess, guildType = 'guild1' }:
 
   if (bidBlocked) return <Modal isOpen={isOpen} onClose={onClose} title={item.name}>
     <p className="py-4 text-gray-700">{bidBlocked}</p>
-    <Link href="/membership" onClick={onClose} className="text-blue-600 underline">내 길드 / 가입 신청</Link>
   </Modal>;
 
   const handleBidAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -353,13 +351,13 @@ const BidModal = ({ isOpen, onClose, item, onBidSuccess, guildType = 'guild1' }:
           <input
             id="nicknameInput"
             type="text"
-            value={bidderName || (membership.loading ? '불러오는 중...' : '')}
+            value={bidderName}
             readOnly
             aria-readonly="true"
             className="w-full border border-gray-200 bg-gray-100 rounded-xl px-4 py-3 text-sm text-gray-700 cursor-not-allowed focus:outline-none"
-            placeholder="길드 가입 승인 후 표시됩니다"
+            placeholder="디스코드 서버 닉네임"
           />
-          <p className="mt-1 text-xs text-gray-500">길드 가입 시 등록한 닉네임으로 입찰됩니다.</p>
+          <p className="mt-1 text-xs text-gray-500">디스코드 서버 닉네임으로 입찰됩니다. 바꾸려면 디스코드에서 서버 닉네임을 변경하세요.</p>
         </div>
 
         <div>

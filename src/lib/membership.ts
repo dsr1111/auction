@@ -1,56 +1,46 @@
+// 길드 소속 = 디스코드 서버 역할 (사이트 가입 신청·승인 없음)
+//   세계수 역할(DISCORD_GUILD1_ROLE_ID) → guild1, 크랙 역할(DISCORD_GUILD2_ROLE_ID) → guild2
+// 입찰·거래 닉네임 = 디스코드 서버 닉네임 (session.user.displayName)
+
 export type GuildType = 'guild1' | 'guild2';
 export const GUILD_NAMES: Record<GuildType, string> = { guild1: '세계수', guild2: '크랙' };
-export type Membership = {
-  user_id: string;
-  guild_type: GuildType;
-  game_nickname: string;
-  status: 'active' | 'suspended';
-  version: number;
-  updated_at: string;
-};
-export type MembershipRequest = {
-  id: number;
-  user_id: string;
-  requester_name: string;
-  guild_type: GuildType;
-  game_nickname: string;
-  note: string;
-  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
-  review_reason: string | null;
-  created_at: string;
-};
-export type MembershipSettings = { enforcement_enabled: boolean; bidding_paused: boolean };
-export type MembershipSnapshot = {
-  membership: Membership | null;
-  request: MembershipRequest | null;
-  settings: MembershipSettings;
-  pendingCount: number;
-};
+export const GUILD_PATHS: Record<GuildType, string> = { guild1: '/', guild2: '/crack' };
 
-/** Legacy signed claims describe site eligibility, never an approved guild. */
-export function hasAuctionAccess(user: {
-  canUseAuction?: boolean; isAdmin?: boolean; guild1Member?: boolean; isGuild1Member?: boolean;
-} | null | undefined): boolean {
+export type MembershipSettings = { bidding_paused: boolean };
+
+type AccessUser = {
+  canUseAuction?: boolean;
+  isAdmin?: boolean;
+  guilds?: GuildType[];
+  displayName?: string;
+  name?: string | null;
+} | null | undefined;
+
+export function userGuilds(user: AccessUser): GuildType[] {
+  return Array.isArray(user?.guilds) ? user.guilds.filter((g): g is GuildType => g === 'guild1' || g === 'guild2') : [];
+}
+
+/** 사이트 이용 가능: 관리자이거나 세계수/크랙 역할 중 하나라도 있음 */
+export function hasAuctionAccess(user: AccessUser): boolean {
   if (!user) return false;
-  if (typeof user.canUseAuction === 'boolean') return user.canUseAuction || user.isAdmin === true;
-  return user.isAdmin === true || user.guild1Member === true || user.isGuild1Member === true;
+  return user.isAdmin === true || userGuilds(user).length > 0;
 }
 
-export function membershipBlockReason(
-  settings: MembershipSettings, member: Membership | null, guild: GuildType, forCorrection = false,
-): string | null {
-  if (!forCorrection && settings.bidding_paused) return '신규 입찰이 일시 중지되었습니다.';
-  if (member?.status === 'suspended') return '입찰 이용이 정지되었습니다. 관리자에게 문의해주세요.';
-  if (!member) return '길드 가입 승인 후 입찰할 수 있습니다.';
-  if (member.guild_type !== guild) return `${GUILD_NAMES[member.guild_type]} 소속입니다. 소속 길드 경매에서 입찰해주세요.`;
+/** 해당 길드 경매 페이지를 볼 수 있음 (관리자는 둘 다) */
+export function canViewGuild(user: AccessUser, guild: GuildType): boolean {
+  return !!user && (user.isAdmin === true || userGuilds(user).includes(guild));
+}
+
+/** 입찰·거래에 표시할 닉네임: 디스코드 서버 닉네임 */
+export function auctionNickname(user: AccessUser): string {
+  return (user?.displayName || user?.name || '').trim().slice(0, 100);
+}
+
+/** 입찰할 수 없는 이유 (없으면 null). 입찰은 관리자도 해당 길드 역할이 있어야 가능 */
+export function bidBlockReason(user: AccessUser, guild: GuildType, settings: MembershipSettings | null): string | null {
+  if (!user) return '로그인이 필요합니다.';
+  if (settings?.bidding_paused) return '신규 입찰이 일시 중지되었습니다.';
+  if (!userGuilds(user).includes(guild)) return `${GUILD_NAMES[guild]} 디스코드 역할이 있어야 입찰할 수 있습니다.`;
+  if (!auctionNickname(user)) return '디스코드 서버 닉네임을 확인할 수 없습니다.';
   return null;
-}
-
-/** Choose the landing page once per entry or guild change. GuildAccessGate
- * separately denies cross-guild pages for non-admins on later navigation. */
-export function membershipEntryTarget(member: Membership | null, pathname: string, lastEntryKey: string | null) {
-  if (!member || (pathname !== '/' && pathname !== '/crack')) return null;
-  const key = `${member.user_id}:${member.guild_type}`;
-  if (key === lastEntryKey) return null;
-  return { key, path: member.guild_type === 'guild1' ? '/' : '/crack' };
 }

@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { readMembership } from '@/lib/membership-server';
-import { membershipBlockReason } from '@/lib/membership';
+import { userGuilds } from '@/lib/membership';
 
 export async function GET(request: NextRequest) {
   try {
@@ -21,8 +20,8 @@ export async function GET(request: NextRequest) {
     const historyTable = guildType === 'guild2' ? 'bid_history_guild2' : 'bid_history';
     const itemsTable = guildType === 'guild2' ? 'items_guild2' : 'items';
     const supabase = createAdminClient();
-    const state = await readMembership(userId, supabase);
-    const deleteOnly = Boolean(membershipBlockReason(state.settings, state.membership, guildType, true));
+    // 해당 길드 디스코드 역할이 없으면(역할이 빠진 경우 등) 삭제 정정만 가능
+    const deleteOnly = !userGuilds(session?.user).includes(guildType);
 
     const { data: items, error: itemsError } = await supabase
       .from(itemsTable)

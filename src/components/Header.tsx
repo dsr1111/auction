@@ -12,7 +12,7 @@ import LoginModal from './LoginModal';
 import CorrectionRequestModal from './CorrectionRequestModal';
 import ThemeToggle from './ThemeToggle';
 import { useMembership } from './MembershipProvider';
-import { hasAuctionAccess, GUILD_NAMES, type GuildType } from '@/lib/membership';
+import { canViewGuild, hasAuctionAccess, GUILD_NAMES, type GuildType } from '@/lib/membership';
 
 const headerFont = "font-['Pretendard_Variable',Pretendard,system-ui,sans-serif]";
 
@@ -47,8 +47,9 @@ export default function Header() {
   // 정정 신청 목록·처리: CORRECTION_APPROVER_IDS 에 등록된 사람만 (다른 관리자는 일반 사용자처럼 신청만)
   const canApproveCorrections = user?.canApproveCorrections === true;
   const canAccess = !!user && hasAuctionAccess(user);
-  const myGuild = membership.data?.membership?.guild_type ?? null;
-  const pendingMembers = isAdmin ? membership.data?.pendingCount ?? 0 : 0;
+  // 소속 길드 = 디스코드 역할 (둘 다 있을 수 있음)
+  const myGuilds = membership.guilds;
+  const myGuild = myGuilds[0] ?? null;
   const name = user?.displayName || user?.name || '';
   const onGuildPage = pathname === '/' || pathname === '/crack';
   const onTradePage = pathname === '/trade';
@@ -101,7 +102,9 @@ export default function Header() {
     </li>
   );
 
-  const guildTabs = (mobile: boolean) => GUILD_KEYS.map((key) => {
+  // 로그인한 사람은 볼 수 있는 길드 탭만 (관리자는 둘 다, 길드원은 자기 역할 길드)
+  const visibleGuildKeys = user && canAccess ? GUILD_KEYS.filter((key) => canViewGuild(user, key)) : GUILD_KEYS;
+  const guildTabs = (mobile: boolean) => visibleGuildKeys.map((key) => {
     const active = onGuildPage && key === currentGuild;
     const style = GUILD_STYLE[key];
     return (
@@ -161,7 +164,7 @@ export default function Header() {
                   ) : (
                     <span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold text-white ${myGuild ? GUILD_STYLE[myGuild].tone : 'bg-gray-500'}`}>{name.slice(0, 1)}</span>
                   )}
-                  {pendingMembers + pendingCorrections > 0 && isAdmin && (
+                  {pendingCorrections > 0 && canApproveCorrections && (
                     <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-label="확인할 알림 있음" />
                   )}
                 </span>
@@ -173,18 +176,16 @@ export default function Header() {
                 <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-lg">
                   <p className="flex items-center gap-1.5 border-b border-gray-100 px-4 py-3 text-sm font-bold text-gray-900">
                     <span className="truncate">{name}</span>
-                    {myGuild && <span className={`shrink-0 ${GUILD_STYLE[myGuild].text}`}>{GUILD_NAMES[myGuild]}</span>}
+                    {myGuilds.map((g) => <span key={g} className={`shrink-0 ${GUILD_STYLE[g].text}`}>{GUILD_NAMES[g]}</span>)}
                     {isAdmin && <span className="ml-auto shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">관리자</span>}
                   </p>
                   <div className="py-1.5 text-sm">
-                    {canAccess && (
-                      <Link role="menuitem" href={'/membership'} onClick={() => setMenuOpen(false)} className={menuItem}>
-                        {myGuild ? '내 길드' : '길드 가입 신청'}
-                      </Link>
+                    {!canAccess && (
+                      <p className="px-4 py-2 text-xs text-gray-500">디스코드에서 세계수 또는 크랙 역할을 받으면 입찰할 수 있어요.</p>
                     )}
-                    {canAccess && isAdmin && (
+                    {isAdmin && (
                       <Link role="menuitem" href={'/admin/members'} onClick={() => setMenuOpen(false)} className={menuItem}>
-                        길드원 관리 <Badge n={pendingMembers} label={`가입 승인 대기 ${pendingMembers}건`} />
+                        입찰 관리
                       </Link>
                     )}
                     <button role="menuitem" type="button" onClick={() => { setCorrectionOpen(true); setMenuOpen(false); }} className={`${menuItem} sm:hidden`}>
@@ -213,7 +214,7 @@ export default function Header() {
       </div>
 
       <nav aria-label="경매·거래 메뉴" className="border-t border-gray-100 md:hidden">
-        <ul className="grid grid-cols-3">{guildTabs(true)}{tradeTab(true)}</ul>
+        <ul className={`grid ${visibleGuildKeys.length === 1 ? 'grid-cols-2' : 'grid-cols-3'}`}>{guildTabs(true)}{tradeTab(true)}</ul>
       </nav>
 
       {/* 지금 보고 있는 길드 색 띠 */}

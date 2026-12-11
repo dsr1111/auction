@@ -2,11 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { hasAuctionAccess, membershipBlockReason, MembershipSnapshot, GuildType } from '@/lib/membership';
+import { auctionNickname, bidBlockReason, hasAuctionAccess, userGuilds, type GuildType, type MembershipSettings } from '@/lib/membership';
 
+// 길드 소속은 디스코드 역할(세션)로 정해지고, 여기서는 입찰 일시정지 설정만 서버에서 받아옵니다.
 type MembershipContextValue = {
-  data: MembershipSnapshot | null;
-  error: string | null;
+  guilds: GuildType[];
+  nickname: string;
+  settings: MembershipSettings | null;
   loading: boolean;
   refresh: () => Promise<void>;
   blockReason: (guild: GuildType) => string | null;
@@ -15,43 +17,46 @@ const MembershipContext = createContext<MembershipContextValue | null>(null);
 
 export function MembershipProvider({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
-  const userId = session?.user?.id;
-  const eligible = hasAuctionAccess(session?.user);
-  const [result, setResult] = useState<{ userId: string; data: MembershipSnapshot } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const user = session?.user;
+  const eligible = hasAuctionAccess(user);
+  const [settings, setSettings] = useState<MembershipSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const controller = useRef<AbortController | null>(null);
+
   const refresh = useCallback(async () => {
     controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
-    if (!userId || !eligible) { setResult(null); setError(null); setLoading(false); return; }
+    if (!eligible) { setSettings(null); setLoading(false); return; }
     try {
       const response = await fetch('/api/membership', { cache: 'no-store', signal: abort.signal });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || '길드 정보를 불러오지 못했습니다.');
-      if (!abort.signal.aborted) { setResult({ userId, data }); setError(null); }
-    } catch (err) {
-      if (!abort.signal.aborted) { setResult(null); setError(err instanceof Error ? err.message : '길드 정보를 불러오지 못했습니다.'); }
-    } finally { if (!abort.signal.aborted) setLoading(false); }
-  }, [userId, eligible]);
+      if (!abort.signal.aborted && response.ok) setSettings(data.settings ?? null);
+    } catch {
+      // 다음 자동 갱신 때 다시 시도
+    } finally {
+      if (!abort.signal.aborted) setLoading(false);
+    }
+  }, [eligible]);
+
   useEffect(() => {
-    setLoading(true);
     void refresh();
     const onFocus = () => { void refresh(); };
     const interval = window.setInterval(onFocus, 30_000);
     window.addEventListener('focus', onFocus);
     return () => { controller.current?.abort(); window.clearInterval(interval); window.removeEventListener('focus', onFocus); };
   }, [refresh]);
-  const data = result?.userId === userId ? result?.data ?? null : null;
+
   const blockReason = (guild: GuildType) => {
-    if (status === 'loading' || loading) return '길드 확인 중';
-    if (!session) return '로그인이 필요합니다.';
-    if (!eligible) return '공통 Discord 역할이 필요합니다.';
-    if (error || !data) return error || '길드 정보를 확인 중입니다.';
-    return membershipBlockReason(data.settings, data.membership, guild);
+    if (status === 'loading') return '로그인 확인 중';
+    return bidBlockReason(user, guild, settings);
   };
-  return <MembershipContext.Provider value={{ data, error, loading, refresh, blockReason }}>{children}</MembershipContext.Provider>;
+
+  return (
+    <MembershipContext.Provider value={{ guilds: userGuilds(user), nickname: auctionNickname(user), settings, loading, refresh, blockReason }}>
+      {children}
+    </MembershipContext.Provider>
+  );
 }
 
 export function useMembership() {

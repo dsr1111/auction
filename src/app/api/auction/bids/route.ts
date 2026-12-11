@@ -2,18 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { hasAuctionAccess, membershipBlockReason } from '@/lib/membership';
-import { readMembership } from '@/lib/membership-server';
-
-type GuildType = 'guild1' | 'guild2';
+import { auctionNickname, bidBlockReason, hasAuctionAccess, type GuildType } from '@/lib/membership';
+import { readAuctionSettings } from '@/lib/membership-server';
 
 type SessionUser = {
   id?: string;
   name?: string | null;
-  guild1Member?: boolean;
-  guild2Member?: boolean;
+  displayName?: string;
   isAdmin?: boolean;
   canUseAuction?: boolean;
+  guilds?: GuildType[];
 };
 
 const MAX_BID_AMOUNT = 2_000_000_000;
@@ -93,14 +91,13 @@ export async function POST(request: NextRequest) {
 
     const { itemsTable, historyTable } = getTables(guildType);
     const supabase = createAdminClient();
-    // Fresh state for everyone, including administrators. The DB trigger repeats
-    // this under the transfer lock immediately before saving the bid.
-    const state = await readMembership(user.id, supabase);
-    const blocked = membershipBlockReason(state.settings, state.membership, guildType);
+    // 입찰 가능 여부: 해당 길드 디스코드 역할(세션, 몇 분마다 디스코드에서 다시 확인) + 입찰 일시정지
+    // 관리자도 해당 길드 역할이 있어야 입찰 가능. 일시정지는 DB 트리거에서도 한 번 더 확인합니다.
+    const settings = await readAuctionSettings(supabase);
+    const blocked = bidBlockReason(user, guildType, settings);
     if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
-    // 입찰자 닉네임은 승인된 길드 소속의 게임 닉네임으로 고정 (클라이언트 입력 무시)
-    const bidderName = state.membership?.game_nickname?.trim() || '';
-    if (!bidderName) return NextResponse.json({ error: '길드 소속 닉네임을 확인할 수 없습니다. 관리자에게 문의해주세요.' }, { status: 409 });
+    // 입찰자 닉네임은 디스코드 서버 닉네임으로 고정 (클라이언트 입력 무시)
+    const bidderName = auctionNickname(user);
     const { data: item, error: itemError } = await supabase
       .from(itemsTable)
       .select('id, price, quantity, end_time')

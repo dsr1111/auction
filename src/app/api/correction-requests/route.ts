@@ -3,8 +3,7 @@ import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { validateCorrectionValues } from '@/lib/correction-validation';
-import { readMembership } from '@/lib/membership-server';
-import { membershipBlockReason, Membership } from '@/lib/membership';
+import { userGuilds } from '@/lib/membership';
 
 const GUILD_TYPES = ['guild1', 'guild2'] as const;
 
@@ -30,12 +29,6 @@ export async function GET() {
     }
 
     const requests = data || [];
-    const state = await readMembership(session.user.id, supabase);
-    const userIds = [...new Set(requests.map(item => item.user_id))];
-    const members = userIds.length ? await supabase.from('auction_memberships')
-      .select('user_id, guild_type, status').in('user_id', userIds) : { data: [], error: null };
-    if (members.error) throw members.error;
-    const memberMap = new Map((members.data || []).map(member => [member.user_id, member]));
     const missingNameRequests = requests.filter((requestItem) => !requestItem.item_name && requestItem.item_id);
     const itemNameMap = new Map<string, string>();
 
@@ -63,7 +56,8 @@ export async function GET() {
     return NextResponse.json({
       requests: requests.map((requestItem) => ({
         ...requestItem,
-        can_update: !membershipBlockReason(state.settings, (memberMap.get(requestItem.user_id) ?? null) as Membership | null, requestItem.guild_type as GuildType, true),
+        // 길드 소속은 디스코드 역할로 관리 → 수정/삭제는 승인자가 판단
+        can_update: true,
         item_name: requestItem.item_name ||
           itemNameMap.get(`${requestItem.guild_type}:${requestItem.item_id}`) ||
           `경매 품목 #${requestItem.item_id}`,
@@ -143,8 +137,8 @@ export async function POST(request: NextRequest) {
       (typeof body.requestedBidderNickname === 'string' ? body.requestedBidderNickname.trim() : '');
     const changesRequested = requestedAmount !== null || requestedQuantity !== null || requestedNickname !== null;
     if (changesRequested) {
-      const state = await readMembership(user.id, supabase);
-      if (membershipBlockReason(state.settings, state.membership, guildType, true)) {
+      // 해당 길드 디스코드 역할이 없으면 삭제 정정만 가능
+      if (!userGuilds(session?.user).includes(guildType)) {
         return NextResponse.json({ error: '이 입찰은 삭제 정정만 신청할 수 있습니다. 변경 항목은 비우고 내용에 삭제 사유를 작성해주세요.' }, { status: 403 });
       }
     }

@@ -99,3 +99,6 @@ jspm_packages/
 
 # TernJS port file
 .tern-port
+
+# Local Supabase CLI cache (migration sources remain tracked)
+supabase/.temp/
