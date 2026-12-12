@@ -62,8 +62,13 @@ async function fetchMemberWithBot(userId: string): Promise<DiscordGuildMember | 
       cache: 'no-store',
     });
     if (res.ok) return (await res.json()) as DiscordGuildMember;
-    if (res.status === 404) return 'gone';
-    console.error('Discord bot member lookup failed:', res.status);
+    const body = (await res.json().catch(() => null)) as { code?: number; message?: string } | null;
+    // 10007 Unknown Member = 서버를 나간 사람 → 권한 제거.
+    // 그 밖의 404(10004 Unknown Guild: 봇이 서버에 없거나 서버 ID가 틀림)나 401/403 등은
+    // 설정 문제이므로 권한을 지우지 않고 기존 권한을 유지합니다.
+    // (10013 Unknown User = 삭제된 계정도 같은 처리)
+    if (res.status === 404 && (body?.code === 10007 || body?.code === 10013)) return 'gone';
+    console.error('Discord bot member lookup failed:', res.status, body?.code, body?.message);
     return null;
   } catch (error) {
     console.error('Discord bot member lookup failed:', error);
