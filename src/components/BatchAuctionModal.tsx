@@ -41,7 +41,9 @@ const BatchAuctionModal = ({ isOpen, onClose, onSuccess, guildType = 'guild1' }:
     if (isOpen && !endTime) {
       const now = new Date();
       const twoWeeksLater = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
-      setEndTime(twoWeeksLater.toISOString().slice(0, 16)); // YYYY-MM-DDTHH:MM 형식
+      // datetime-local 입력칸은 현지 시간을 쓰므로 UTC와의 차이를 보정 (YYYY-MM-DDTHH:MM 형식)
+      const localTime = new Date(twoWeeksLater.getTime() - twoWeeksLater.getTimezoneOffset() * 60 * 1000);
+      setEndTime(localTime.toISOString().slice(0, 16));
     }
   }, [isOpen, endTime]);
 
